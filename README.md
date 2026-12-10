@@ -52,6 +52,16 @@ python3 cpp/air-to-nir/tools/run_air_tests.py
 python3 tools/run_objc_tests.py   # macOS only: ObjC++ runtime against the host-mock FFI
 ```
 
+### A650 compiler target
+
+The AIR compiler also provides an **offline Adreno 650 target**
+(`0x06050002`, `--chip a650`). Its
+[CPU-only validation guide](cpp/air-to-nir/A650.md) covers actual
+MTLB → NIR → Gen6 IR3 compilation, independent ISA decoding, reflection,
+and cross-chip cache isolation. A650 remains excluded from runtime GPU
+support; A6xx PM4 submission and Metal desktop operation are not enabled
+by this compiler target.
+
 ## Design Principles
 
 1. **Zero translation runtime**: No `metal2vulkan`, Vulkan ICD/Turnip runtime, or `libLLVM` in any runtime crate, library, or macOS bundle.

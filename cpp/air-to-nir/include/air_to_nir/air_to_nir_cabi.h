@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* Zero-m2v Apple AIR -> Mesa NIR -> Adreno 740 IR3 Compiler C ABI.
+/* Zero-m2v Apple AIR -> Mesa NIR -> Adreno IR3 Compiler C ABI.
  * Zero libLLVM, zero metal2vulkan, zero Vulkan/Turnip runtime linkage.
  * Safe for inclusion from C11, C++20, ObjC++, and Rust bindgen/FFI. */
 #ifndef NATIVE_METAL_AIR_TO_NIR_CABI_H
@@ -12,6 +12,9 @@
 extern "C" {
 #endif
 
+/* A650 is an offline compiler target only. It does not enable the PM4 emitter,
+ * XNU backend, Metal device, or A7xx fixed-function VS/FS linkage helper. */
+#define NM_AIR_CHIP_ADRENO_650      UINT32_C(0x06050002)
 #define NM_AIR_CHIP_ADRENO_740      UINT32_C(0x43050a01)
 #define NM_AIR_CHIP_ADRENO_750      UINT32_C(0x43051401)
 #define NM_AIR_CABI_VERSION         UINT32_C(5) /* v5: NmAirFuncConstValue 32-byte data[32] for 64-bit/bfloat FCs */
