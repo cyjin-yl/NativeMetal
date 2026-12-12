@@ -353,7 +353,7 @@ std::string json_esc(const std::string &s) {
 int main(int argc, char **argv) {
     if (argc < 2) {
         std::fprintf(stderr,
-                     "Usage: %s <input.metallib> [--cache-dir <dir>] [--fs-desc-set-1] [--chip a740|a750|0x...]"
+                     "Usage: %s <input.metallib> [--cache-dir <dir>] [--fs-desc-set-1] [--chip a650|a740|a750|0x...]"
                      " [--fc-manifest <json>]...\n",
                      argv[0]);
         return 2;
@@ -370,7 +370,9 @@ int main(int argc, char **argv) {
             fs_desc_set_1 = true;
         } else if (std::strcmp(argv[i], "--chip") == 0 && i + 1 < argc) {
             const char *c = argv[++i];
-            if (std::strcmp(c, "a740") == 0 || std::strcmp(c, "A740") == 0 || std::strcmp(c, "740") == 0) {
+            if (std::strcmp(c, "a650") == 0 || std::strcmp(c, "A650") == 0 || std::strcmp(c, "650") == 0) {
+                chip_id = NM_AIR_CHIP_ADRENO_650;
+            } else if (std::strcmp(c, "a740") == 0 || std::strcmp(c, "A740") == 0 || std::strcmp(c, "740") == 0) {
                 chip_id = NM_AIR_CHIP_ADRENO_740;
             } else if (std::strcmp(c, "a750") == 0 || std::strcmp(c, "A750") == 0 || std::strcmp(c, "750") == 0) {
                 chip_id = NM_AIR_CHIP_ADRENO_750;

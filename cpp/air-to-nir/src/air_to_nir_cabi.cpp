@@ -221,7 +221,9 @@ extern "C" {
 NmAirStatus nm_air_compiler_create(uint32_t chip_id, NmAirCompiler **out_compiler) {
     if (!out_compiler) return NM_AIR_ERR_INVALID_ARGUMENT;
     *out_compiler = nullptr;
-    if (chip_id != NM_AIR_CHIP_ADRENO_740 && chip_id != NM_AIR_CHIP_ADRENO_750) {
+    const unsigned expected_gen = chip_id == NM_AIR_CHIP_ADRENO_650 ? 6u : 7u;
+    if (chip_id != NM_AIR_CHIP_ADRENO_650 &&
+        chip_id != NM_AIR_CHIP_ADRENO_740 && chip_id != NM_AIR_CHIP_ADRENO_750) {
         return NM_AIR_ERR_UNSUPPORTED_CHIP;
     }
 
@@ -232,11 +234,14 @@ NmAirStatus nm_air_compiler_create(uint32_t chip_id, NmAirCompiler **out_compile
 #ifdef NM_AIR_HAS_MESA
     ctx->dev_id.chip_id = chip_id;
     const struct fd_dev_info *info = fd_dev_info_raw(&ctx->dev_id);
-    if (!info || fd_dev_gen(&ctx->dev_id) != 7) {
+    if (!info || fd_dev_gen(&ctx->dev_id) != expected_gen) {
         std::free(ctx);
         return NM_AIR_ERR_UNSUPPORTED_CHIP;
     }
     ctx->dev_info = *info;
+    // Keep Mesa's native A650 (A6XX / a6xx_gen3) properties: 64 vec4 registers,
+    // 32 KiB shared memory, early preamble and 16-bit storage. In particular,
+    // never copy an A740/A750 fd_dev_info into this offline compiler target.
     // Compute shaders still upload CS driver params via ST6_CONSTANTS (wgoffsetConstid),
     // so keep load_shader_consts_via_preamble disabled on the compute ir3 compiler.
     ctx->dev_info.props.load_shader_consts_via_preamble = false;
@@ -258,6 +263,9 @@ NmAirStatus nm_air_compiler_create(uint32_t chip_id, NmAirCompiler **out_compile
     }
     struct ir3_compiler_options opts{};
     opts.disable_cache = true;
+    // Preamble UBO loads are supported on both Gen6 and Gen7 (pinned Mesa
+    // ir3_compiler.c enables has_preamble for gen >= 6). This is distinct from
+    // A750's load_shader_consts_via_preamble and has_alias_rt features.
     opts.push_ubo_with_preamble = true;
     opts.bindless_fb_read_descriptor = -1;
     opts.bindless_fb_read_slot = -1;
@@ -321,6 +329,10 @@ NmAirStatus nm_air_compiler_create(uint32_t chip_id, NmAirCompiler **out_compile
         if (ctx->ir3_gfx_safe) ctx->ir3_gfx_safe->has_predication = false;
     }
     glsl_type_singleton_init_or_ref();
+#endif
+
+#ifndef NM_AIR_HAS_MESA
+    (void)expected_gen;
 #endif
 
     *out_compiler = ctx;
@@ -2265,6 +2277,12 @@ NmAirStatus nm_air_link_vs_fs(const NmAirReflection *vs,
         return NM_AIR_ERR_INVALID_ARGUMENT;
     }
     std::memset(out_link, 0, sizeof(*out_link));
+    // This helper still encodes A7xx fixed-function VPC ordering. A650 shader
+    // codegen is available offline, but A6xx pipeline/PM4 integration is not.
+    if (vs->chip_id == NM_AIR_CHIP_ADRENO_650 ||
+        (fs && fs->chip_id == NM_AIR_CHIP_ADRENO_650)) {
+        return NM_AIR_ERR_UNSUPPORTED_CHIP;
+    }
     out_link->pos_loc = 0xFFu;
     out_link->psize_loc = 0xFFu;
     out_link->layer_loc = 0xFFu;

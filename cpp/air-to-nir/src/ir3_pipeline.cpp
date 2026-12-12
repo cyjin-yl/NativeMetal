@@ -822,7 +822,7 @@ LoweringResult compile_air_entry_to_ir3(void *mesa_ir3_compiler,
         if (spill_retry_nir) ralloc_free(spill_retry_nir);
         if (safe_delay_nir) ralloc_free(safe_delay_nir);
         res.status = NM_AIR_ERR_IR3_COMPILE_FAILED;
-        res.error_detail = "ir3_shader_get_variant failed to emit Adreno 740 IR3 binary";
+        res.error_detail = "ir3_shader_get_variant failed to emit Adreno IR3 binary";
         return res;
     }
 

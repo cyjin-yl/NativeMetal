@@ -1,0 +1,87 @@
+name: A650 offline compiler
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "cpp/air-to-nir/**"
+      - "manifests/mesa_pin.json"
+      - ".github/workflows/a650-offline.yml"
+  push:
+    paths:
+      - "cpp/air-to-nir/**"
+      - "manifests/mesa_pin.json"
+      - ".github/workflows/a650-offline.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a650-offline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile-and-decode:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install compiler build prerequisites
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential bison flex pkg-config python3-venv zlib1g-dev
+          python3 -m venv "$RUNNER_TEMP/a650-venv"
+          "$RUNNER_TEMP/a650-venv/bin/pip" install meson==1.12.1 ninja==1.13.2 mako==1.4.3 packaging==26.4 PyYAML==6.0.4 ply==3.11
+          echo "$RUNNER_TEMP/a650-venv/bin" >> "$GITHUB_PATH"
+      - name: Build pinned NIR and IR3 only
+        timeout-minutes: 15
+        run: |
+          mesa_src="$RUNNER_TEMP/a650-mesa"
+          mesa_build="$RUNNER_TEMP/a650-mesa-build"
+          mesa_commit="$(python3 -c 'import json; print(json.load(open("manifests/mesa_pin.json"))["mesa_commit"])')"
+          git init "$mesa_src"
+          git -C "$mesa_src" remote add origin https://gitlab.freedesktop.org/mesa/mesa.git
+          git -C "$mesa_src" fetch --depth=1 origin "$mesa_commit"
+          git -C "$mesa_src" checkout --detach FETCH_HEAD
+          # At this Mesa pin, disabling every graphics API builds nir_stub.c.
+          # Softpipe/OpenGL is a configuration switch to obtain full NIR; the
+          # explicit Ninja target list below builds no Gallium/API runtime.
+          meson setup "$mesa_build" "$mesa_src" --wrap-mode=nofallback --buildtype=release \
+            -Dgallium-drivers=softpipe -Dvulkan-drivers=[] -Dtools=freedreno \
+            -Dplatforms=[] -Dglx=disabled -Degl=disabled -Dgbm=disabled \
+            -Dgles1=disabled -Dgles2=disabled -Dopengl=true -Dllvm=disabled \
+            -Dzstd=disabled -Dshader-cache=disabled -Dxmlconfig=disabled \
+            -Dexpat=disabled -Dbuild-tests=false
+          ninja -C "$mesa_build" -j2 \
+            src/freedreno/ir3/libfreedreno_ir3.a \
+            src/freedreno/isa/libir3encode.a \
+            src/freedreno/isa/libir3decode.a \
+            src/freedreno/common/libfreedreno_common.a \
+            src/compiler/nir/libnir.a \
+            src/compiler/isaspec/libisaspec.a \
+            src/compiler/libcompiler.a \
+            src/util/libmesa_util.a \
+            src/c11/impl/libmesa_util_c11.a \
+            src/util/libmesa_util_simd.a \
+            src/util/blake3/libblake3.a \
+            src/freedreno/isa/ir3-disasm
+      - name: Compile AIR and independently decode A650 binaries
+        timeout-minutes: 10
+        run: |
+          python3 cpp/air-to-nir/tools/run_a650_tests.py \
+            --mesa-src "$RUNNER_TEMP/a650-mesa" \
+            --mesa-build "$RUNNER_TEMP/a650-mesa-build" \
+            --output-dir "$RUNNER_TEMP/a650-results" \
+            --jobs 2 --timeout-seconds 480
+      - name: Preserve compiler artifacts and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: a650-offline-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/a650-results/artifacts
+            ${{ runner.temp }}/a650-results/logs
+            ${{ runner.temp }}/a650-mesa-build/meson-logs/meson-log.txt
+          if-no-files-found: warn
+          retention-days: 14
